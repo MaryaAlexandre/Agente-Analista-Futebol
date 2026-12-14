@@ -10,6 +10,7 @@ Os números de jogadores e times são calculados por ferramentas em pandas, **nu
 ## Índice
 
 - [Exemplos de perguntas](#exemplos-de-perguntas)
+- [Interface](#interface)
 - [Tecnologias](#tecnologias)
 - [Como funciona](#como-funciona)
 - [Como o agente responde](#como-o-agente-responde)
@@ -36,6 +37,21 @@ Os números de jogadores e times são calculados por ferramentas em pandas, **nu
 | "Me mostra o perfil do Silva" | Há vários jogadores com esse nome: o agente lista as opções e pede que você escolha o time |
 | "Quantas defesas o Donnarumma fez?" | O agente avisa que o dataset não tem defesas nem gols sofridos |
 
+## Interface
+
+Painel no estilo de assistentes de chat modernos, feito em Streamlit com tema e CSS próprios.
+
+![Tela inicial](docs/interface-inicio.png)
+
+![Conversa com comparação de jogadores](docs/interface-conversa.png)
+
+- **Tela inicial** com quatro cartões de sugestão (regras, rankings, jogadores e times). Um clique envia a pergunta de exemplo.
+- **Barra lateral** com o modelo em uso, o botão **Início** (nova conversa) e as **conversas da sessão**, que podem ser reabertas. O histórico vale só enquanto a página estiver aberta.
+- **Painéis "Limites dos dados" e "Projeto e dados"** na barra lateral.
+- **Erros amigáveis:** se o modelo estiver sobrecarregado ou o limite do plano for atingido, o app mostra uma mensagem clara e guarda o detalhe técnico em um expansor, sem exibir o traceback.
+
+O visual fica em `assets/estilo.css` e `.streamlit/config.toml`. Mudanças no tema só valem depois de reiniciar o Streamlit.
+
 ## Tecnologias
 
 | Área | O que foi usado |
@@ -45,7 +61,7 @@ Os números de jogadores e times são calculados por ferramentas em pandas, **nu
 | RAG | pypdf, divisão em trechos, embeddings e Chroma |
 | Modelos | Gemini (`langchain-google-genai`) ou OpenAI (`langchain-openai`) |
 | Interface | Streamlit |
-| Qualidade | pytest |
+| Qualidade | pytest e o `AppTest` do Streamlit |
 
 ## Como funciona
 
@@ -215,7 +231,7 @@ O mapeamento entre os nomes internos (`jogador`, `time`, `gols`...) e as colunas
 pytest
 ```
 
-São **35 testes**, e **nenhum chama uma API de IA**: as ferramentas rodam sobre o CSV real e o agente é montado com o modelo e o índice substituídos. Os que dependem do CSV são pulados se `data/jogadores.csv` não existir.
+São **40 testes**, e **nenhum chama uma API de IA**: as ferramentas rodam sobre o CSV real, o agente é montado com o modelo e o índice substituídos, e a interface roda com um agente falso. Os que dependem do CSV são pulados se `data/jogadores.csv` não existir.
 
 | Área | Testes | O que verificam |
 |---|---|---|
@@ -226,6 +242,7 @@ São **35 testes**, e **nenhum chama uma API de IA**: as ferramentas rodam sobre
 | `resumo_time` | 2 | Soma dos jogadores conferida contra o pandas e time ambíguo |
 | `ranking_times` | 2 | Ranking conferido contra o pandas e recusa de métrica por 90 min |
 | Agente e prompt | 4 | Ferramentas registradas com e sem CSV; o prompt traz as regras de ambiguidade, goleiro e números |
+| Interface | 5 | Tela inicial e cartões, clique que envia a pergunta, conversa com contexto, histórico e botão Início, e mensagem amigável quando o modelo falha |
 | Provedor e indexação | 4 | Escolha do provedor, prioridade do `LLM_PROVIDER`, valor inválido e nova tentativa só no limite de requisições |
 
 **O que os testes não cobrem:** as respostas do modelo em si. Isso foi verificado manualmente com perguntas reais no Gemini. Uma avaliação automática com perguntas e respostas esperadas fica como próximo passo.
@@ -239,8 +256,14 @@ São **35 testes**, e **nenhum chama uma API de IA**: as ferramentas rodam sobre
 ├── data/
 │   ├── Regras_do_Jogo_2023_24.pdf
 │   └── jogadores.csv           dataset do Kaggle (não versionado)
+├── assets/
+│   └── estilo.css              visual da interface
+├── .streamlit/
+│   └── config.toml             tema do Streamlit
+├── docs/                       imagens usadas neste README
 ├── tests/
-│   └── test_ferramentas.py     testes das ferramentas (pytest)
+│   ├── test_ferramentas.py     testes das ferramentas, do agente e do provedor
+│   └── test_app.py             testes da interface (AppTest)
 ├── pytest.ini
 ├── requirements.txt
 ├── .env.example                modelo do .env (a chave real fica só no seu .env)
@@ -256,7 +279,7 @@ Não vão para o GitHub: `.env`, `.venv/`, `chroma_regras/` e `data/jogadores.cs
 - **Tratamento de dados reais** com pandas: limpeza, regras de negócio e limitações documentadas.
 - **Engenharia de software:** testes automatizados, código organizado, tratamento de falhas e commits pequenos em branch de feature.
 - **Segurança básica:** segredos fora do repositório e cuidado com a licença dos dados.
-- **Produto:** interface de chat, README completo e comportamento previsível para o usuário.
+- **Produto e interface:** painel de chat próprio (tema, CSS e histórico de conversas), tratamento de erros para o usuário, README completo e comportamento previsível.
 
 ### Próximos passos
 
