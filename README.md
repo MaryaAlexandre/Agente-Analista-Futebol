@@ -10,13 +10,16 @@ Os números de jogadores e times são calculados por ferramentas em pandas, **nu
 ## Índice
 
 - [Exemplos de perguntas](#exemplos-de-perguntas)
+- [Tecnologias](#tecnologias)
 - [Como funciona](#como-funciona)
 - [Como o agente responde](#como-o-agente-responde)
 - [Como rodar](#como-rodar)
 - [Dados de jogadores](#dados-de-jogadores)
 - [Ferramentas do agente](#ferramentas-do-agente)
 - [Limitações dos dados](#limitações-dos-dados)
+- [Decisões técnicas](#decisões-técnicas)
 - [Testes](#testes)
+- [O que o projeto demonstra](#o-que-o-projeto-demonstra)
 - [Estrutura do projeto](#estrutura-do-projeto)
 - [Créditos e licença](#créditos-e-licença)
 
@@ -32,6 +35,17 @@ Os números de jogadores e times são calculados por ferramentas em pandas, **nu
 | "Qual time fez mais gols na Serie A?" | Ranking de times |
 | "Me mostra o perfil do Silva" | Há vários jogadores com esse nome: o agente lista as opções e pede que você escolha o time |
 | "Quantas defesas o Donnarumma fez?" | O agente avisa que o dataset não tem defesas nem gols sofridos |
+
+## Tecnologias
+
+| Área | O que foi usado |
+|---|---|
+| Linguagem e dados | Python, pandas |
+| Agente | LangChain e LangGraph (agente com chamada de ferramentas) |
+| RAG | pypdf, divisão em trechos, embeddings e Chroma |
+| Modelos | Gemini (`langchain-google-genai`) ou OpenAI (`langchain-openai`) |
+| Interface | Streamlit |
+| Qualidade | pytest |
 
 ## Como funciona
 
@@ -184,13 +198,37 @@ O mapeamento entre os nomes internos (`jogador`, `time`, `gols`...) e as colunas
 - **Por 90 minutos:** amostras pequenas distorcem a média, por isso o mínimo de 5 jogos de 90 min nos rankings.
 - **Escopo:** uma temporada (2023-24) e as cinco grandes ligas. Países aparecem só como código de três letras, e os nomes de times seguem o dataset (por exemplo, `Paris S-G`, `Manchester Utd`).
 
+## Decisões técnicas
+
+- **Estatísticas em pandas, regras em RAG.** Contas e rankings precisam ser exatos, então o modelo só escolhe a ferramenta e repassa o resultado. O RAG fica só para as regras, que são texto.
+- **Números só de ferramenta.** O prompt exige que todo número venha de uma ferramenta chamada na própria resposta. Isso surgiu de um erro real: em um teste, o modelo listou assistências de memória, com valores errados e fora de ordem.
+- **Nunca escolher nome ambíguo sozinho.** Se mais de uma linha combina com o nome, a ferramenta devolve as opções (jogador, time, liga). Nome exato único vence, e informar o time resolve.
+- **Ranking por 90 minutos com mínimo de jogos.** Sem o mínimo, quem jogou poucos minutos lidera (nos dados, 6 gols por 90 min em 0,2 jogos).
+- **Carga única e tratada, com o arquivo original intacto.** A limpeza fica em `carregar_jogadores()`, com cache, e o mapeamento de colunas no topo do `agente.py`.
+- **Dois provedores de modelo.** A escolha é feita pelo `.env`. Cada provedor tem o seu índice de regras, porque os embeddings não são compatíveis.
+- **Indexação resistente a limite de requisições.** Indexa em lotes, tenta de novo só no erro de limite (429) e apaga o índice parcial se falhar, para o agente nunca reaproveitar um índice quebrado.
+- **Credenciais e dados fora do git.** `.env`, `chroma_regras/`, `kaggle.json` e o CSV estão no `.gitignore`.
+
 ## Testes
 
 ```bash
 pytest
 ```
 
-Os testes cobrem a carga do CSV, as buscas, os rankings, os avisos, a escolha do provedor e o registro das ferramentas no agente. **Não chamam nenhuma API de IA.** Os que dependem do CSV são pulados se `data/jogadores.csv` não existir.
+São **35 testes**, e **nenhum chama uma API de IA**: as ferramentas rodam sobre o CSV real e o agente é montado com o modelo e o índice substituídos. Os que dependem do CSV são pulados se `data/jogadores.csv` não existir.
+
+| Área | Testes | O que verificam |
+|---|---|---|
+| Busca e carga | 2 | Normalização de acento e maiúscula; carga sem cabeçalhos repetidos, sem nulos, com tipos, ligas e posições tratados, e cache |
+| `top_jogadores` | 9 | Ranking, mínimo de 90 min, filtro de time e liga, time ambíguo ou inexistente, métrica inválida, aviso de goleiro e teto do `n` |
+| `perfil_jogador` | 9 | Busca sem acento, goleiro, nome ambíguo, nome mais time, nome exato, nome igual em duas linhas, não encontrado e amostra pequena |
+| `comparar_jogadores` | 3 | Comparação, nome ambíguo ou repetido e aviso de goleiro |
+| `resumo_time` | 2 | Soma dos jogadores conferida contra o pandas e time ambíguo |
+| `ranking_times` | 2 | Ranking conferido contra o pandas e recusa de métrica por 90 min |
+| Agente e prompt | 4 | Ferramentas registradas com e sem CSV; o prompt traz as regras de ambiguidade, goleiro e números |
+| Provedor e indexação | 4 | Escolha do provedor, prioridade do `LLM_PROVIDER`, valor inválido e nova tentativa só no limite de requisições |
+
+**O que os testes não cobrem:** as respostas do modelo em si. Isso foi verificado manualmente com perguntas reais no Gemini. Uma avaliação automática com perguntas e respostas esperadas fica como próximo passo.
 
 ## Estrutura do projeto
 
@@ -210,6 +248,22 @@ Os testes cobrem a carga do CSV, as buscas, os rankings, os avisos, a escolha do
 ```
 
 Não vão para o GitHub: `.env`, `.venv/`, `chroma_regras/` e `data/jogadores.csv`.
+
+## O que o projeto demonstra
+
+- **Agentes de IA com ferramentas** e quando usar RAG ou código determinístico.
+- **Redução de alucinação** com prompt, ferramentas e verificação em testes reais.
+- **Tratamento de dados reais** com pandas: limpeza, regras de negócio e limitações documentadas.
+- **Engenharia de software:** testes automatizados, código organizado, tratamento de falhas e commits pequenos em branch de feature.
+- **Segurança básica:** segredos fora do repositório e cuidado com a licença dos dados.
+- **Produto:** interface de chat, README completo e comportamento previsível para o usuário.
+
+### Próximos passos
+
+- Publicar o app online (por exemplo, no Streamlit Community Cloud).
+- Avaliação automática das respostas, com perguntas e respostas esperadas.
+- Melhorar a busca nas regras (tamanho e quantidade dos trechos) e reindexar.
+- Registrar uso e custo das chamadas ao modelo.
 
 ## Créditos e licença
 
