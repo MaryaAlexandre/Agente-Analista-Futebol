@@ -237,3 +237,14 @@ def test_agente_registra_ferramentas_de_dados(monkeypatch):
 def test_agente_sem_csv_so_tem_regras(monkeypatch):
     monkeypatch.setattr(agente, "CSV_JOGADORES", "data/nao_existe.csv")
     assert [t.name for t in _capturar_agente(monkeypatch)["tools"]] == ["consultar_regras"]
+
+
+def test_prompt_orienta_opcoes_e_goleiro():
+    prompt = agente.PROMPT_AGENTE
+    assert "NUNCA escolha sozinho" in prompt and "time ou a liga" in prompt
+    assert "defesas" in prompt and "GK" in prompt
+
+
+@precisa_csv
+def test_agente_usa_o_prompt(monkeypatch):
+    assert _capturar_agente(monkeypatch)["prompt"] == agente.PROMPT_AGENTE

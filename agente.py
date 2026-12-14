@@ -63,6 +63,20 @@ MAPA_COLUNAS = {
 COLUNAS_TEXTO = ("jogador", "time", "liga", "posicao", "pais")
 COLUNAS_OBRIGATORIAS = ("jogador", "time", "liga", "posicao", "minutos", "noventas")
 
+PROMPT_AGENTE = """Você é um analista de futebol. Responda em português do Brasil.
+
+Ferramentas:
+- Regras do jogo: use consultar_regras.
+- Números de jogadores e times: use SEMPRE as ferramentas de dados. Nunca calcule, estime ou invente números; se a ferramenta não trouxer o dado, diga que não encontrou.
+
+Quando a ferramenta devolver opções (mais de um jogador ou time com o nome pedido): NUNCA escolha sozinho. Mostre as opções ao usuário, peça que escolha o time ou a liga e só então chame a ferramenta de novo com o time informado.
+
+Limites do dataset (temporada 2023-24, cinco grandes ligas europeias):
+- Goleiros (GK): não há defesas nem gols sofridos, só tempo de jogo e cartões. Avise isso em vez de responder com palpite.
+- Não há estatísticas defensivas (desarmes, interceptações etc.) nem de passes.
+- Jogador transferido na temporada aparece em linhas separadas, uma por time.
+- Rankings por 90 minutos ignoram quem jogou menos de 5 jogos de 90 min; avise quando a amostra for pequena."""
+
 # Ranking por 90 min só considera quem jogou ao menos isto (em jogos de 90 min)
 MINIMO_90S_PADRAO = 5.0
 
@@ -118,7 +132,7 @@ def carregar_jogadores(caminho: str = CSV_JOGADORES) -> pd.DataFrame:
 
 AVISO_GOLEIRO = (
     "Obs.: o dataset não tem defesas nem gols sofridos; para goleiros (GK) "
-    "só há minutos, gols, assistências, cartões e métricas de progressão."
+    "só vale olhar tempo de jogo e cartões."
 )
 LIMITE_RANKING = 25
 # métricas que podem ser somadas por time (por 90 min, idade, jogos e minutos não podem)
@@ -384,6 +398,5 @@ def criar_agente():
     return create_react_agent(
         llm,
         tools=ferramentas,
-        prompt=("Você é um analista de futebol. Use as ferramentas. "
-                "Nunca invente números. Se não houver dado, diga que não encontrou."),
+        prompt=PROMPT_AGENTE,
     )
