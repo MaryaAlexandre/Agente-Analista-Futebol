@@ -1,0 +1,139 @@
+/* Tema do Analista de Futebol (layout de painel: barra lateral + área de conversa) */
+:root {
+  --fundo: #e6e6e9;
+  --cartao: #ffffff;
+  --tinta: #111114;
+  --suave: #6b6b78;
+  --linha: #ececf1;
+  --cinza: #f5f5f8;
+  --verde: #16a34a;
+}
+
+html, body, .stApp {
+  background: var(--fundo) !important;
+  font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: var(--tinta);
+}
+header[data-testid="stHeader"] { background: transparent; }
+footer, #MainMenu { visibility: hidden; }
+
+/* ---------- barra lateral ---------- */
+section[data-testid="stSidebar"] { background: transparent !important; border: 0; width: 336px !important; min-width: 336px !important; }
+section[data-testid="stSidebar"] > div:first-child {
+  background: var(--cartao);
+  margin: 16px 0 16px 16px;
+  border-radius: 24px;
+  height: calc(100vh - 32px);
+  width: calc(100% - 16px) !important;
+  box-shadow: 0 1px 2px rgba(17, 17, 20, .04);
+}
+[data-testid="stSidebarUserContent"] { padding: .4rem .6rem 1rem; }
+[data-testid="stSidebarHeader"] { padding: .6rem .8rem 0; height: 2.4rem; min-height: 0; }
+
+.marca { display: flex; align-items: center; gap: .6rem; margin-bottom: 1rem; }
+.marca svg { flex: none; }
+.marca b { font-size: 1.02rem; letter-spacing: -.01em; white-space: nowrap; }
+.selo {
+  margin-left: auto; font-size: .72rem; font-weight: 600; color: #b45309; white-space: nowrap;
+  background: #fff4e5; padding: .15rem .55rem; border-radius: 999px;
+}
+.modelo {
+  display: flex; align-items: center; gap: .65rem; padding: .6rem .7rem;
+  border: 1px solid var(--linha); border-radius: 14px; margin-bottom: 1rem;
+}
+.modelo .ponto {
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  background: #e8f7ee; color: var(--verde); font-size: 1rem;
+}
+.modelo small { display: block; color: var(--suave); font-size: .74rem; }
+.modelo span { font-size: .9rem; font-weight: 650; }
+.modelo em { display: block; font-style: normal; color: var(--suave); font-size: .74rem; }
+.rotulo { color: var(--suave); font-size: .78rem; margin: 1rem 0 .3rem .4rem; }
+
+section[data-testid="stSidebar"] .stButton > button {
+  justify-content: flex-start; width: 100%; border: 0; border-radius: 12px;
+  padding: .5rem .7rem; font-size: .9rem; font-weight: 500; color: var(--tinta);
+  background: transparent; text-align: left;
+}
+section[data-testid="stSidebar"] .stButton > button:hover { background: var(--cinza); }
+section[data-testid="stSidebar"] .stButton > button > div { width: 100%; justify-content: flex-start; }
+[data-testid="stSidebarResizeHandle"] { display: none; }
+section[data-testid="stSidebar"] .stButton > button[kind="secondary"] { background: var(--cinza); font-weight: 600; }
+section[data-testid="stSidebar"] .stButton > button p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* popovers do rodapé */
+section[data-testid="stSidebar"] [data-testid="stPopover"] > button,
+section[data-testid="stSidebar"] [data-testid="stPopoverButton"] {
+  border: 0 !important; background: transparent !important; color: var(--tinta);
+  justify-content: flex-start; font-size: .9rem; font-weight: 500;
+}
+
+/* ---------- área principal ---------- */
+section[data-testid="stMain"] { background: transparent; }
+main[data-testid="stAppScrollToBottomContainer"] {
+  background: var(--cartao); border-radius: 24px; margin: 16px 16px 16px 0;
+  height: calc(100vh - 32px); box-shadow: 0 1px 2px rgba(17, 17, 20, .04);
+}
+[data-testid="stMainBlockContainer"] { max-width: 1100px; padding: 2.5rem 3rem 2rem; margin: 0 auto; }
+
+.boas-vindas { text-align: center; padding-top: 7vh; }
+.boas-vindas svg { margin-bottom: .6rem; }
+.boas-vindas h1 { font-size: 1.45rem; font-weight: 650; margin: 0 0 .35rem; letter-spacing: -.01em; padding: 0; }
+.boas-vindas p { color: var(--suave); font-size: .98rem; margin-bottom: 2rem; }
+
+/* cartões de sugestão */
+[class*="st-key-card_"] .stButton > button {
+  display: block; text-align: left; height: 150px; width: 100%;
+  padding: 1rem 1.1rem; border: 0; border-radius: 18px; background: var(--cartao);
+  box-shadow: 0 2px 12px rgba(17, 17, 20, .07); transition: transform .15s, box-shadow .15s;
+}
+[class*="st-key-card_"] .stButton > button:hover {
+  transform: translateY(-2px); box-shadow: 0 6px 20px rgba(17, 17, 20, .11); background: var(--cartao);
+}
+[class*="st-key-card_"] .stButton > button > div { display: block; }
+[class*="st-key-card_"] .stButton > button > div > span { display: flex; flex-direction: column; align-items: flex-start; gap: .75rem; }
+[class*="st-key-card_"] .stButton > button > div > span > span:first-child {
+  width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+}
+[class*="st-key-card_"] .stButton > button p { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; text-align: left; font-size: .8rem; color: var(--suave); line-height: 1.35; }
+[class*="st-key-card_"] .stButton > button p strong { display: block; font-size: .95rem; margin-bottom: .2rem; }
+[data-testid="stIconMaterial"] { font-size: 1.15rem; }
+.st-key-card_regras [data-testid="stIconMaterial"], .st-key-card_regras strong { color: #5b3df5; }
+.st-key-card_rankings [data-testid="stIconMaterial"], .st-key-card_rankings strong { color: #ea7a00; }
+.st-key-card_jogadores [data-testid="stIconMaterial"], .st-key-card_jogadores strong { color: #e11d48; }
+.st-key-card_times [data-testid="stIconMaterial"], .st-key-card_times strong { color: #16a34a; }
+.st-key-card_regras .stButton > button > div > span > span:first-child { background: #efeaff; }
+.st-key-card_rankings .stButton > button > div > span > span:first-child { background: #fff1e0; }
+.st-key-card_jogadores .stButton > button > div > span > span:first-child { background: #ffe4ea; }
+.st-key-card_times .stButton > button > div > span > span:first-child { background: #e3f7ea; }
+
+.aviso-dados {
+  width: fit-content; margin: 2.5rem auto 0; padding: .45rem 1rem; border-radius: 999px;
+  background: var(--cinza); color: var(--suave); font-size: .8rem;
+  box-shadow: 0 1px 8px rgba(17, 17, 20, .06);
+}
+.aviso-dados b { color: var(--tinta); font-weight: 600; }
+
+/* conversa */
+[data-testid="stChatMessage"] { background: transparent; padding: .6rem 0; gap: .9rem; }
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
+  background: var(--cinza); border-radius: 16px; padding: .8rem 1.1rem;
+}
+[data-testid="stChatMessage"] table { font-size: .88rem; }
+[data-testid="stChatMessageAvatarUser"] { background: var(--tinta) !important; }
+
+/* campo de pergunta */
+[data-testid="stBottom"], [data-testid="stBottom"] > div { background: transparent !important; }
+[data-testid="stBottomBlockContainer"] { max-width: 900px; padding-bottom: 1.4rem; }
+[data-testid="stChatInput"] {
+  border-radius: 20px; border: 1px solid var(--linha); background: var(--cartao);
+  box-shadow: 0 4px 24px rgba(17, 17, 20, .09); padding: .25rem .4rem;
+}
+[data-testid="stChatInput"] > div, [data-testid="stChatInput"] textarea { background: transparent !important; border: 0 !important; }
+[data-testid="stChatInput"] textarea { font-size: .95rem; }
+[data-testid="stChatInput"] button { background: var(--verde); color: #fff; border-radius: 50%; }
+
+@media (max-width: 900px) {
+  main[data-testid="stAppScrollToBottomContainer"] { margin: 8px; height: calc(100vh - 16px); }
+  [data-testid="stMainBlockContainer"] { padding: 1.2rem 1rem; }
+}
