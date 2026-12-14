@@ -221,7 +221,7 @@ def test_ranking_de_times_rejeita_metrica_por_90():
 def _capturar_agente(monkeypatch):
     capturado = {}
     monkeypatch.setattr(agente, "criar_retriever", lambda provedor: type("R", (), {"invoke": lambda s, p: []})())
-    monkeypatch.setattr(agente, "criar_llm", lambda provedor: object())
+    monkeypatch.setattr(agente, "criar_llm", lambda provedor, modelo=None: object())
     monkeypatch.setattr(agente, "create_react_agent", lambda llm, tools, prompt: capturado.update(tools=tools, prompt=prompt))
     agente.criar_agente()
     return capturado
@@ -287,3 +287,34 @@ def test_indexacao_repete_so_no_limite_de_requisicoes(monkeypatch):
     assert agente._com_tentativas(acao) == "ok"
     with pytest.raises(Exception, match="chave inválida"):  # outros erros não são repetidos
         agente._com_tentativas(lambda: (_ for _ in ()).throw(Exception("chave inválida")))
+
+
+# ---------- escolha de modelo ----------
+
+def test_modelos_disponiveis_dependem_das_chaves(monkeypatch):
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    assert agente.modelos_disponiveis() == []
+    monkeypatch.setenv("GOOGLE_API_KEY", "x")
+    assert {p for p, _ in agente.modelos_disponiveis()} == {"gemini"}
+    monkeypatch.setenv("OPENAI_API_KEY", "x")
+    assert {p for p, _ in agente.modelos_disponiveis()} == {"gemini", "openai"}
+
+
+def test_modelo_do_env_entra_na_lista_e_e_o_padrao(monkeypatch):
+    monkeypatch.setenv("GOOGLE_API_KEY", "x")
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
+    monkeypatch.setattr(agente, "MODELO_GEMINI", "gemini-personalizado")
+    assert agente.modelo_padrao() == ("gemini", "gemini-personalizado")
+    assert agente.modelos_disponiveis()[0] == ("gemini", "gemini-personalizado")
+
+
+def test_agente_usa_o_modelo_escolhido(monkeypatch):
+    usado = {}
+    monkeypatch.setattr(agente, "criar_retriever", lambda provedor: usado.setdefault("retriever", provedor))
+    monkeypatch.setattr(agente, "criar_llm", lambda provedor, modelo=None: usado.update(provedor=provedor, modelo=modelo) or object())
+    monkeypatch.setattr(agente, "create_react_agent", lambda llm, tools, prompt: None)
+    agente.criar_agente("gemini", "gemini-3.1-flash-lite")
+    assert usado["provedor"] == "gemini" and usado["modelo"] == "gemini-3.1-flash-lite"

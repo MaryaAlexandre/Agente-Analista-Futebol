@@ -10,6 +10,7 @@ Os números de jogadores e times são calculados por ferramentas em pandas, **nu
 ## Índice
 
 - [Exemplos de perguntas](#exemplos-de-perguntas)
+- [Interface](#interface)
 - [Tecnologias](#tecnologias)
 - [Como funciona](#como-funciona)
 - [Como o agente responde](#como-o-agente-responde)
@@ -36,6 +37,35 @@ Os números de jogadores e times são calculados por ferramentas em pandas, **nu
 | "Me mostra o perfil do Silva" | Há vários jogadores com esse nome: o agente lista as opções e pede que você escolha o time |
 | "Quantas defesas o Donnarumma fez?" | O agente avisa que o dataset não tem defesas nem gols sofridos |
 
+## Interface
+
+Painel de chat em tons neutros (branco, cinza e preto), feito em Streamlit com tema e CSS próprios.
+
+![Tela inicial](docs/interface-inicio.png)
+
+![Conversa com resposta, ações e botões flutuantes](docs/interface-conversa.png)
+
+**Barra superior** (fica fixa ao rolar a conversa):
+- **Seletor de modelo:** troca o modelo de chat na hora, sem perder a conversa. A lista mostra só os provedores que têm chave no `.env`.
+- **Menu "⋯"** da conversa: renomear e excluir.
+- **Exportar conversa:** baixa a conversa em Markdown (`.md`).
+- **Limpar sessão:** apaga todas as conversas, depois de uma confirmação.
+
+**Conversa:**
+- A resposta fica num cartão cinza-claro, e a sua pergunta aparece sem bolha, só com o avatar.
+- Cada resposta tem 👍/👎 (guardados só nesta sessão, não são enviados a lugar nenhum) e o botão **Copiar**.
+- **Regenerar resposta** pede outra resposta para a mesma pergunta.
+- Dois botões flutuantes: **Limpar conversa** (exclui a conversa aberta, com confirmação) e **+** (nova conversa). Em telas pequenas eles são escondidos.
+
+**Barra lateral:** botão **Nova conversa** em destaque, as **conversas da sessão** (cada uma com menu "⋯" para renomear e excluir, que aparece ao passar o mouse) e os painéis "Limites dos dados" e "Projeto e dados". O histórico vale só enquanto a página estiver aberta. A barra pode ser fechada e reaberta.
+
+**Outros:**
+- **Tela inicial** com quatro cartões de sugestão (regras, rankings, jogadores e times). Um clique envia a pergunta de exemplo.
+- **Erros amigáveis:** se o modelo estiver sobrecarregado ou o limite do plano for atingido, o app mostra uma mensagem clara e guarda o detalhe técnico em um expansor, sem exibir o traceback.
+- **Telas menores:** a barra superior vira só ícones (com dica ao passar o mouse) e a barra lateral vira uma gaveta.
+
+O visual fica em `assets/estilo.css` e `.streamlit/config.toml`. Mudanças no tema só valem depois de reiniciar o Streamlit.
+
 ## Tecnologias
 
 | Área | O que foi usado |
@@ -45,7 +75,7 @@ Os números de jogadores e times são calculados por ferramentas em pandas, **nu
 | RAG | pypdf, divisão em trechos, embeddings e Chroma |
 | Modelos | Gemini (`langchain-google-genai`) ou OpenAI (`langchain-openai`) |
 | Interface | Streamlit |
-| Qualidade | pytest |
+| Qualidade | pytest e o `AppTest` do Streamlit |
 
 ## Como funciona
 
@@ -129,9 +159,9 @@ O comportamento vem do `PROMPT_AGENTE`, no topo do `agente.py`:
 | `GOOGLE_API_KEY` | Usa o Gemini (modelo de chat `gemini-3.5-flash-lite` e embeddings `gemini-embedding-001`) |
 | `OPENAI_API_KEY` | Usa a OpenAI (`gpt-4o-mini` e `text-embedding-3-small`) |
 | `LLM_PROVIDER` | Opcional. `gemini` ou `openai`. Sem ele, usa o Gemini se existir `GOOGLE_API_KEY` |
-| `GEMINI_MODEL` | Opcional. Troca o modelo de chat do Gemini |
+| `GEMINI_MODEL` | Opcional. Define o modelo de chat padrão do Gemini (na interface dá para trocar pelo seletor) |
 
-Os modelos e limites gratuitos do Gemini mudam com o tempo. Se um modelo deixar de estar disponível, defina outro em `GEMINI_MODEL`.
+**Modelos oferecidos no seletor:** `gemini-3.5-flash-lite` (padrão), `gemini-3.1-flash-lite` e, se houver `OPENAI_API_KEY`, `gpt-4o-mini`. A lista fica em `MODELOS`, no `agente.py`. Os modelos e limites gratuitos do Gemini mudam com o tempo: se um modelo deixar de estar disponível, defina outro em `GEMINI_MODEL`.
 
 ## Dados de jogadores
 
@@ -215,7 +245,7 @@ O mapeamento entre os nomes internos (`jogador`, `time`, `gols`...) e as colunas
 pytest
 ```
 
-São **35 testes**, e **nenhum chama uma API de IA**: as ferramentas rodam sobre o CSV real e o agente é montado com o modelo e o índice substituídos. Os que dependem do CSV são pulados se `data/jogadores.csv` não existir.
+São **49 testes**, e **nenhum chama uma API de IA**: as ferramentas rodam sobre o CSV real, o agente é montado com o modelo e o índice substituídos, e a interface roda com um agente falso. Os que dependem do CSV são pulados se `data/jogadores.csv` não existir.
 
 | Área | Testes | O que verificam |
 |---|---|---|
@@ -226,6 +256,8 @@ São **35 testes**, e **nenhum chama uma API de IA**: as ferramentas rodam sobre
 | `resumo_time` | 2 | Soma dos jogadores conferida contra o pandas e time ambíguo |
 | `ranking_times` | 2 | Ranking conferido contra o pandas e recusa de métrica por 90 min |
 | Agente e prompt | 4 | Ferramentas registradas com e sem CSV; o prompt traz as regras de ambiguidade, goleiro e números |
+| Interface | 11 | Tela inicial, cartões, conversa com contexto, troca de modelo sem perder a conversa, regenerar, histórico, renomear, excluir e limpar sessão (com confirmação e cancelamento), exportar e mensagem amigável quando o modelo falha |
+| Escolha de modelo | 3 | Modelos disponíveis conforme as chaves, modelo do `.env` como padrão e agente criado com o modelo escolhido |
 | Provedor e indexação | 4 | Escolha do provedor, prioridade do `LLM_PROVIDER`, valor inválido e nova tentativa só no limite de requisições |
 
 **O que os testes não cobrem:** as respostas do modelo em si. Isso foi verificado manualmente com perguntas reais no Gemini. Uma avaliação automática com perguntas e respostas esperadas fica como próximo passo.
@@ -239,8 +271,14 @@ São **35 testes**, e **nenhum chama uma API de IA**: as ferramentas rodam sobre
 ├── data/
 │   ├── Regras_do_Jogo_2023_24.pdf
 │   └── jogadores.csv           dataset do Kaggle (não versionado)
+├── assets/
+│   └── estilo.css              visual da interface
+├── .streamlit/
+│   └── config.toml             tema do Streamlit
+├── docs/                       imagens usadas neste README
 ├── tests/
-│   └── test_ferramentas.py     testes das ferramentas (pytest)
+│   ├── test_ferramentas.py     testes das ferramentas, do agente e do provedor
+│   └── test_app.py             testes da interface (AppTest)
 ├── pytest.ini
 ├── requirements.txt
 ├── .env.example                modelo do .env (a chave real fica só no seu .env)
@@ -256,7 +294,7 @@ Não vão para o GitHub: `.env`, `.venv/`, `chroma_regras/` e `data/jogadores.cs
 - **Tratamento de dados reais** com pandas: limpeza, regras de negócio e limitações documentadas.
 - **Engenharia de software:** testes automatizados, código organizado, tratamento de falhas e commits pequenos em branch de feature.
 - **Segurança básica:** segredos fora do repositório e cuidado com a licença dos dados.
-- **Produto:** interface de chat, README completo e comportamento previsível para o usuário.
+- **Produto e interface:** painel de chat próprio (tema, CSS responsivo, histórico, troca de modelo, exportar e regenerar), tratamento de erros para o usuário, README completo e comportamento previsível.
 
 ### Próximos passos
 

@@ -20,6 +20,15 @@ load_dotenv()
 PASTA_VETOR = "chroma_regras"  # um subdiretório por provedor (os embeddings não são compatíveis)
 MODELO_GEMINI = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 MODELO_EMBEDDING_GEMINI = "gemini-embedding-001"
+MODELO_OPENAI = "gpt-4o-mini"
+# modelos de chat oferecidos na interface: provedor -> [(modelo, descrição)]
+MODELOS = {
+    "gemini": [
+        ("gemini-3.5-flash-lite", "rápido (padrão)"),
+        ("gemini-3.1-flash-lite", "rápido"),
+    ],
+    "openai": [(MODELO_OPENAI, "econômico")],
+}
 TAMANHO_LOTE_INDEXACAO = 50
 PDF_REGRAS = "data/Regras_do_Jogo_2023_24.pdf"
 CSV_JOGADORES = "data/jogadores.csv"
@@ -82,6 +91,7 @@ Como responder:
 Números:
 - Todo número ou nome de ranking que aparecer na resposta tem de vir de uma ferramenta de dados chamada NESTA resposta. Nunca cite estatísticas de memória, nem "aproximadas", nem complete listas por conta própria. Sem chamar a ferramenta, não mostre números.
 - Se a ferramenta não trouxer o dado, diga que não encontrou.
+- Ao chamar uma ferramenta, passe o nome do jogador ou do time completo, exatamente como o usuário escreveu (por exemplo, "Kylian Mbappé", nunca só "Mbappé"). Nunca encurte o nome.
 - "Melhor jogador" não tem critério único nos dados. Se pedirem "os melhores" sem dizer a métrica, mostre o ranking por gols e o de assistências, deixe claro que é um recorte estatístico e não uma opinião, e diga que dá para ver por outra métrica (xG, por 90 minutos etc.).
 
 Nomes ambíguos: quando a ferramenta devolver opções (mais de um jogador ou time com o nome pedido), NUNCA escolha sozinho. Mostre as opções, peça que o usuário escolha o time ou a liga e só então chame a ferramenta de novo com o time informado. Se o usuário já tiver dito o time (por exemplo, "o Silva do Chelsea"), chame de novo com o time antes de perguntar qualquer coisa.
@@ -394,10 +404,26 @@ def criar_embeddings(provedor: str):
     return OpenAIEmbeddings(model="text-embedding-3-small")
 
 
-def criar_llm(provedor: str):
+def modelo_padrao() -> tuple[str, str]:
+    """(provedor, modelo) usado quando o usuário ainda não escolheu."""
+    provedor = escolher_provedor()
+    return provedor, (MODELO_GEMINI if provedor == "gemini" else MODELO_OPENAI)
+
+
+def modelos_disponiveis() -> list[tuple[str, str]]:
+    """Modelos que podem ser escolhidos: só dos provedores que têm chave no .env."""
+    chaves = {"gemini": "GOOGLE_API_KEY", "openai": "OPENAI_API_KEY"}
+    itens = [(prov, m) for prov, lista in MODELOS.items() if os.getenv(chaves[prov]) for m, _ in lista]
+    padrao = modelo_padrao()
+    if os.getenv(chaves[padrao[0]]) and padrao not in itens:  # GEMINI_MODEL personalizado
+        itens.insert(0, padrao)
+    return itens
+
+
+def criar_llm(provedor: str, modelo: str | None = None):
     if provedor == "gemini":
-        return ChatGoogleGenerativeAI(model=MODELO_GEMINI)
-    return ChatOpenAI(model="gpt-4o-mini")
+        return ChatGoogleGenerativeAI(model=modelo or MODELO_GEMINI)
+    return ChatOpenAI(model=modelo or MODELO_OPENAI)
 
 
 def _com_tentativas(acao, tentativas: int = 6, espera: int = 30):
@@ -442,8 +468,8 @@ def criar_retriever(provedor: str):
     return vs.as_retriever(search_kwargs={"k": 3})
 
 
-def criar_agente():
-    provedor = escolher_provedor()
+def criar_agente(provedor: str | None = None, modelo: str | None = None):
+    provedor = provedor or escolher_provedor()
     retriever = criar_retriever(provedor)
 
     @tool
@@ -458,7 +484,7 @@ def criar_agente():
     if os.path.exists(CSV_JOGADORES):
         ferramentas += [top_jogadores, perfil_jogador, comparar_jogadores, resumo_time, ranking_times]
 
-    llm = criar_llm(provedor)
+    llm = criar_llm(provedor, modelo)
     return create_react_agent(
         llm,
         tools=ferramentas,
