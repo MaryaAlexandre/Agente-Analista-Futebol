@@ -121,6 +121,12 @@ AVISO_GOLEIRO = (
     "só há minutos, gols, assistências, cartões e métricas de progressão."
 )
 LIMITE_RANKING = 25
+# métricas que podem ser somadas por time (por 90 min, idade, jogos e minutos não podem)
+METRICAS_TIME = (
+    "gols", "assist", "gols_assist", "gols_sem_penalti", "penaltis", "penaltis_tentados",
+    "amarelos", "vermelhos", "xg", "npxg", "xag", "npxg_xag",
+    "conducoes_progressivas", "passes_progressivos", "recepcoes_progressivas",
+)
 MAX_OPCOES = 15
 
 
@@ -137,6 +143,8 @@ def _listar_opcoes(linhas: pd.DataFrame, colunas: list[str]) -> str:
 def _resolver_time(df: pd.DataFrame, texto: str):
     """Devolve (nome do time, None) ou (None, mensagem). Nome exato vence; ambíguo lista as opções."""
     alvo = normalizar(texto)
+    if not alvo:
+        return None, "Informe o time."
     exato = df.loc[df["time_busca"] == alvo, "time"].unique()
     if len(exato) == 1:
         return exato[0], None
@@ -197,23 +205,41 @@ def top_jogadores(
     return saida
 
 
+def _resolver_jogador(df: pd.DataFrame, nome: str, time: str = ""):
+    """Devolve (linha, None) ou (None, mensagem).
+
+    Escolhe sozinho só quando há exatamente uma linha com nome IGUAL ao texto, ou, sem nenhuma
+    igual, exatamente uma que o contenha. Do contrário devolve as opções.
+    """
+    alvo = normalizar(nome)
+    if not alvo:
+        return None, "Informe o nome do jogador."
+    base = df
+    if time:
+        base = base[base["time_busca"].str.contains(normalizar(time), regex=False)]
+    exatos = base[base["jogador_busca"] == alvo]
+    if len(exatos) == 1:
+        return exatos.iloc[0], None
+    achados = exatos if len(exatos) > 1 else base[base["jogador_busca"].str.contains(alvo, regex=False)]
+    if achados.empty:
+        return None, "Jogador não encontrado."
+    if len(achados) == 1:
+        return achados.iloc[0], None
+    return None, (
+        f"Mais de um jogador corresponde a '{nome}'. Peça ao usuário para escolher o time "
+        f"(ou a liga) e repita a chamada informando o time:\n"
+        f"{_listar_opcoes(achados, ['jogador', 'time', 'liga'])}"
+    )
+
+
 @tool
 def perfil_jogador(nome: str, time: str = "") -> str:
     """Estatísticas de um jogador (jogos, minutos, gols, assistências, xG, xAG, cartões e
     gols/assistências por 90 min). Busca sem acento ou maiúscula, aceita parte do nome.
     Se houver mais de um jogador, devolve as opções; repita a chamada informando o time."""
-    df = carregar_jogadores()
-    achados = df[df["jogador_busca"].str.contains(normalizar(nome), regex=False)]
-    if time:
-        achados = achados[achados["time_busca"].str.contains(normalizar(time), regex=False)]
-    if achados.empty:
-        return "Jogador não encontrado."
-    if len(achados) > 1:
-        opcoes = _listar_opcoes(achados, ["jogador", "time", "liga"])
-        return (f"Mais de um jogador corresponde a '{nome}'. "
-                f"Informe o nome completo e o time:\n{opcoes}")
-
-    j = achados.iloc[0]
+    j, erro = _resolver_jogador(carregar_jogadores(), nome, time)
+    if erro:
+        return erro
     linhas = [
         f"{j['jogador']} ({j['time']}, {j['liga']}), {j['posicao']}, {j['idade']} anos",
         f"Jogos: {j['jogos']} ({j['titular']} como titular) | Minutos: {j['minutos']} ({j['noventas']} jogos de 90 min)",
@@ -226,6 +252,100 @@ def perfil_jogador(nome: str, time: str = "") -> str:
     if "GK" in j["posicao"].split(","):
         linhas.append(AVISO_GOLEIRO)
     return "\n".join(linhas)
+
+
+@tool
+def comparar_jogadores(nome_a: str, nome_b: str, time_a: str = "", time_b: str = "") -> str:
+    """Compara dois jogadores lado a lado (jogos, minutos, gols, assistências, xG, xAG, por 90 min,
+    cartões e progressão). Se um nome for ambíguo, devolve as opções; repita informando o time."""
+    df = carregar_jogadores()
+    a, erro = _resolver_jogador(df, nome_a, time_a)
+    if erro:
+        return erro
+    b, erro = _resolver_jogador(df, nome_b, time_b)
+    if erro:
+        return erro
+    if a.name == b.name:
+        return f"Os dois nomes apontam para o mesmo jogador ({a['jogador']}, {a['time']}). Informe dois jogadores diferentes."
+
+    campos = [
+        ("posição", "posicao"), ("idade", "idade"), ("jogos", "jogos"), ("minutos", "minutos"),
+        ("gols", "gols"), ("assistências", "assist"), ("gols/90", "gols_90"), ("assist/90", "assist_90"),
+        ("xG", "xg"), ("xAG", "xag"), ("xG/90", "xg_90"), ("xAG/90", "xag_90"),
+        ("amarelos", "amarelos"), ("vermelhos", "vermelhos"),
+        ("conduções progressivas", "conducoes_progressivas"),
+        ("passes progressivos", "passes_progressivos"),
+        ("recepções progressivas", "recepcoes_progressivas"),
+    ]
+    campos = [(rotulo, c) for rotulo, c in campos if c in df.columns]
+    rotulo_a, rotulo_b = f"{a['jogador']} ({a['time']})", f"{b['jogador']} ({b['time']})"
+    tabela = pd.DataFrame(
+        {rotulo_a: [str(a[c]) for _, c in campos], rotulo_b: [str(b[c]) for _, c in campos]},
+        index=[rotulo for rotulo, _ in campos],
+    )
+    saida = [tabela.to_string()]
+    for j in (a, b):
+        if j["noventas"] < MINIMO_90S_PADRAO:
+            saida.append(f"Atenção: {j['jogador']} tem menos de {MINIMO_90S_PADRAO:g} jogos de 90 min; médias por 90 podem enganar.")
+    if any("GK" in j["posicao"].split(",") for j in (a, b)):
+        saida.append(AVISO_GOLEIRO)
+    return "\n".join(saida)
+
+
+@tool
+def resumo_time(time: str) -> str:
+    """Resumo de um time na temporada: gols, assistências, xG, cartões, idade média e os principais
+    jogadores. Aceita nome sem acento ou parcial; se for ambíguo, devolve as opções."""
+    df = carregar_jogadores()
+    if not time.strip():
+        return "Informe o time."
+    nome, erro = _resolver_time(df, time)
+    if erro:
+        return erro
+    t = df[df["time"] == nome]
+    idade_media = (t["idade"] * t["minutos"]).sum() / t["minutos"].sum()
+    linhas = [
+        f"{nome} ({t['liga'].iloc[0]}): {len(t)} jogadores no dataset",
+        f"Gols: {t['gols'].sum()} | Assistências: {t['assist'].sum()} | Pênaltis: {t['penaltis'].sum()} de {t['penaltis_tentados'].sum()}",
+        f"xG: {t['xg'].sum():.1f} | xAG: {t['xag'].sum():.1f}",
+        f"Cartões amarelos: {t['amarelos'].sum()} | vermelhos: {t['vermelhos'].sum()}",
+        f"Idade média (ponderada por minutos): {idade_media:.1f}",
+    ]
+    for rotulo, chave in (("Artilheiros", "gols"), ("Mais assistências", "assist")):
+        topo = t.sort_values([chave, "jogador"], ascending=[False, True]).head(3)
+        topo = topo[topo[chave] > 0]
+        if not topo.empty:
+            linhas.append(f"{rotulo}: " + ", ".join(f"{r['jogador']} ({r[chave]})" for _, r in topo.iterrows()))
+    linhas.append(
+        "Obs.: os números somam só o que os jogadores fizeram por este time (gols contra e gols "
+        "sofridos não estão no dataset)."
+    )
+    return "\n".join(linhas)
+
+
+@tool
+def ranking_times(metrica: str, n: int = 5, liga: str = "") -> str:
+    """Ranking de times pela soma de uma métrica dos jogadores (ex: gols, assist, xg, amarelos,
+    vermelhos). Filtro opcional por liga. Não aceita métricas por 90 min. Métrica inválida
+    devolve a lista aceita."""
+    df = carregar_jogadores()
+    aceitas = [m for m in METRICAS_TIME if m in df.columns]
+    chave = normalizar(metrica).replace(" ", "_")
+    if chave not in aceitas:
+        return f"Métrica inválida para times: '{metrica}'. Métricas aceitas: {', '.join(aceitas)}"
+
+    base, filtro = df, ""
+    if liga:
+        base = base[base["liga_busca"].str.contains(normalizar(liga), regex=False)]
+        if base.empty:
+            return f"Liga '{liga}' não encontrada. Ligas: {', '.join(sorted(df['liga'].unique()))}"
+        filtro = f" ({', '.join(sorted(base['liga'].unique()))})"
+
+    por_time = base.groupby(["time", "liga"], as_index=False)[chave].sum()
+    por_time[chave] = por_time[chave].round(1)
+    n = max(1, min(int(n), LIMITE_RANKING))
+    topo = por_time.sort_values([chave, "time"], ascending=[False, True]).head(n)
+    return f"Top {len(topo)} times por {chave}{filtro}\n{topo.to_string(index=False)}"
 
 
 def criar_retriever():
@@ -258,7 +378,7 @@ def criar_agente():
 
     # dados (só se o csv existir)
     if os.path.exists(CSV_JOGADORES):
-        ferramentas += [top_jogadores, perfil_jogador]
+        ferramentas += [top_jogadores, perfil_jogador, comparar_jogadores, resumo_time, ranking_times]
 
     llm = ChatOpenAI(model="gpt-4o-mini")
     return create_react_agent(
