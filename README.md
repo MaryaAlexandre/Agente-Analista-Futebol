@@ -1,6 +1,6 @@
 # ⚽ Agente Analista de Futebol
 
-Agente de IA que conversa em português e responde dois tipos de pergunta:
+Agente de IA (Gemini ou OpenAI) que conversa em português e responde dois tipos de pergunta:
 
 - **Regras do futebol**, com base no PDF oficial *Regras do Jogo 2023/24* (RAG).
 - **Times, métricas e desempenho de jogadores**, com base em estatísticas da temporada 2023-24 das cinco grandes ligas europeias.
@@ -11,6 +11,7 @@ Os números de jogadores e times são calculados por ferramentas em pandas, **nu
 
 - [Exemplos de perguntas](#exemplos-de-perguntas)
 - [Como funciona](#como-funciona)
+- [Como o agente responde](#como-o-agente-responde)
 - [Como rodar](#como-rodar)
 - [Dados de jogadores](#dados-de-jogadores)
 - [Ferramentas do agente](#ferramentas-do-agente)
@@ -35,7 +36,7 @@ Os números de jogadores e times são calculados por ferramentas em pandas, **nu
 ## Como funciona
 
 ```
-Você ─► Streamlit (app.py) ─► Agente (agente.py, LangGraph + gpt-4o-mini)
+Você ─► Streamlit (app.py) ─► Agente (agente.py, LangGraph + Gemini ou OpenAI)
                                    │
                   ┌────────────────┴─────────────────┐
                   ▼                                  ▼
@@ -44,13 +45,25 @@ Você ─► Streamlit (app.py) ─► Agente (agente.py, LangGraph + gpt-4o-min
 ```
 
 - O **modelo decide qual ferramenta chamar**, mas só repassa o que a ferramenta devolveu. Se o dado não existe, ele diz que não encontrou.
-- As **regras** ficam em um banco vetorial (Chroma, embeddings `text-embedding-3-small`), criado na primeira execução em `chroma_regras/` e reaproveitado depois.
+- As **regras** ficam em um banco vetorial (Chroma), criado na primeira execução em `chroma_regras/<provedor>/` e reaproveitado depois. Cada provedor tem o seu índice, porque os embeddings não são compatíveis entre si.
 - As **estatísticas** ficam em tabela (pandas), não em embeddings, para que contas e rankings sejam exatos.
 - Se `data/jogadores.csv` não existir, o agente funciona só com as regras.
 
+## Como o agente responde
+
+O comportamento vem do `PROMPT_AGENTE`, no topo do `agente.py`:
+
+- **Tom:** português do Brasil, direto e breve. Começa pela resposta e não termina com frases de enchimento.
+- **Números só de ferramenta:** todo número ou ranking vem de uma ferramenta de dados chamada naquela resposta. O modelo não cita estatísticas de memória.
+- **Critério explícito:** rankings e comparações mostram o critério usado (por exemplo, "por gols").
+- **"Melhor jogador":** não existe critério único nos dados. Sem métrica, o agente mostra o ranking por gols e o por assistências e diz que é um recorte estatístico, não uma opinião.
+- **Nomes ambíguos:** nunca escolhe sozinho. Mostra as opções e pede o time ou a liga.
+- **Outro ano ou temporada:** avisa que só existe a 2023-24.
+- **Estatísticas que não existem** (defesas, gols sofridos, desarmes): explica o que falta e o que dá para ver no lugar, sem consultar as regras.
+
 ## Como rodar
 
-**Pré-requisitos:** Python 3, git e uma chave da API da OpenAI.
+**Pré-requisitos:** Python 3, git e uma chave de API: **Gemini** (tem plano gratuito, sem cartão) ou OpenAI (paga).
 
 1. Clone o repositório e entre na pasta:
 
@@ -72,13 +85,16 @@ Você ─► Streamlit (app.py) ─► Agente (agente.py, LangGraph + gpt-4o-min
    pip install -r requirements.txt
    ```
 
-4. Crie o `.env` com a sua chave (ele não vai para o GitHub):
+4. Pegue uma chave e crie o `.env` (ele não vai para o GitHub):
+
+   - **Gemini (gratuito):** entre em https://aistudio.google.com, clique em **Get API key** e crie a chave.
+   - **OpenAI (paga):** https://platform.openai.com/api-keys, com crédito na conta.
 
    ```bash
    cp .env.example .env
    ```
 
-   Abra o `.env` e troque `sua_chave_aqui` pela sua chave da OpenAI.
+   Abra o `.env`, deixe só a linha do provedor que você vai usar e troque `sua_chave_aqui` pela chave: `GOOGLE_API_KEY` para o Gemini ou `OPENAI_API_KEY` para a OpenAI.
 
 5. Baixe o dataset de jogadores e salve em `data/jogadores.csv` (veja [Dados de jogadores](#dados-de-jogadores)). Este passo é opcional: sem o CSV, o agente responde só sobre regras.
 
@@ -89,6 +105,19 @@ Você ─► Streamlit (app.py) ─► Agente (agente.py, LangGraph + gpt-4o-min
    ```
 
    O Streamlit mostra o endereço no terminal, normalmente `http://localhost:8501`.
+
+   Na **primeira execução** o agente indexa o PDF das regras (654 trechos). Com o plano gratuito do Gemini isso pode levar alguns minutos por causa do limite de requisições (o terminal mostra o progresso, e ele tenta de novo sozinho). Nas próximas vezes o índice é reaproveitado. Se mudar o `.env` ou o código, pare o Streamlit com `Ctrl+C` e inicie de novo.
+
+### Escolhendo o provedor
+
+| Variável no `.env` | Efeito |
+|---|---|
+| `GOOGLE_API_KEY` | Usa o Gemini (modelo de chat `gemini-3.5-flash-lite` e embeddings `gemini-embedding-001`) |
+| `OPENAI_API_KEY` | Usa a OpenAI (`gpt-4o-mini` e `text-embedding-3-small`) |
+| `LLM_PROVIDER` | Opcional. `gemini` ou `openai`. Sem ele, usa o Gemini se existir `GOOGLE_API_KEY` |
+| `GEMINI_MODEL` | Opcional. Troca o modelo de chat do Gemini |
+
+Os modelos e limites gratuitos do Gemini mudam com o tempo. Se um modelo deixar de estar disponível, defina outro em `GEMINI_MODEL`.
 
 ## Dados de jogadores
 
@@ -161,7 +190,7 @@ O mapeamento entre os nomes internos (`jogador`, `time`, `gols`...) e as colunas
 pytest
 ```
 
-Os testes cobrem a carga do CSV, as buscas, os rankings, os avisos e o registro das ferramentas no agente. **Não chamam a OpenAI.** Os que dependem do CSV são pulados se `data/jogadores.csv` não existir.
+Os testes cobrem a carga do CSV, as buscas, os rankings, os avisos, a escolha do provedor e o registro das ferramentas no agente. **Não chamam nenhuma API de IA.** Os que dependem do CSV são pulados se `data/jogadores.csv` não existir.
 
 ## Estrutura do projeto
 
