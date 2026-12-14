@@ -86,3 +86,20 @@ def test_erro_do_modelo_mostra_mensagem_amigavel_e_nao_quebra(abrir):
     assert "Não consegui responder agora" in at.error[0].value
     assert all("503" not in e.value for e in at.error)  # o detalhe técnico fica no expander
     assert [m.avatar for m in at.chat_message].count("⚽") == 1  # não grava resposta de erro no histórico
+
+
+def test_limpar_conversas_apaga_o_historico_e_volta_ao_inicio(abrir):
+    at, _ = abrir()
+    assert not any(b.key == "confirmar_limpar" for b in at.button)  # sem conversas, não há o que limpar
+    at.chat_input[0].set_value("primeira").run()
+    at.button(key="nav_inicio").click().run()
+    at.chat_input[0].set_value("segunda").run()
+    assert at.button(key="hist_1") and at.button(key="hist_2") and at.button(key="confirmar_limpar")
+    at.button(key="confirmar_limpar").click().run()
+    assert not at.exception
+    assert at.button(key="card_regras")  # voltou para a tela inicial
+    assert not any(b.key and b.key.startswith("hist_") for b in at.button)
+    assert not any(b.key == "confirmar_limpar" for b in at.button)
+    # depois de limpar, uma nova conversa recomeça do zero
+    at.chat_input[0].set_value("nova").run()
+    assert at.button(key="hist_1") and len(at.chat_message) == 2

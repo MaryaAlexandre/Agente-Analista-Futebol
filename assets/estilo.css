@@ -18,7 +18,12 @@ header[data-testid="stHeader"] { background: transparent; }
 footer, #MainMenu { visibility: hidden; }
 
 /* ---------- barra lateral ---------- */
-section[data-testid="stSidebar"] { background: transparent !important; border: 0; width: 336px !important; min-width: 336px !important; }
+section[data-testid="stSidebar"] { background: transparent !important; border: 0; }
+/* a largura só é forçada com a barra aberta; fechada, o Streamlit recolhe do jeito dele */
+section[data-testid="stSidebar"][data-collapsed="false"] { width: 336px !important; min-width: 336px !important; }
+/* barra fechada: o cartão principal mantém a mesma margem das outras bordas */
+[data-testid="stAppViewContainer"]:has(section[data-testid="stSidebar"][data-collapsed="true"]) main[data-testid="stAppScrollToBottomContainer"] { margin-left: 16px; }
+[data-testid="stExpandSidebarButton"] { z-index: 5; }
 section[data-testid="stSidebar"] > div:first-child {
   background: var(--cartao);
   margin: 16px 0 16px 16px;
@@ -60,6 +65,11 @@ section[data-testid="stSidebar"] .stButton > button > div { width: 100%; justify
 [data-testid="stSidebarResizeHandle"] { display: none; }
 section[data-testid="stSidebar"] .stButton > button[kind="secondary"] { background: var(--cinza); font-weight: 600; }
 section[data-testid="stSidebar"] .stButton > button p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+section[data-testid="stSidebar"] .stButton > button span { min-width: 0; }
+section[data-testid="stSidebar"] .stButton > button [data-testid="stIconMaterial"] { flex: none; }
+
+/* confirmação de limpar */
+[data-testid="stPopoverBody"] .stButton > button[kind="primary"] { background: #dc2626; border: 0; color: #fff; border-radius: 12px; }
 
 /* popovers do rodapé */
 section[data-testid="stSidebar"] [data-testid="stPopover"] > button,

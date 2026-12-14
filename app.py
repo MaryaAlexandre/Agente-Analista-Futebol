@@ -58,6 +58,12 @@ def abrir(conversa_id: int):
     st.session_state.atual = conversa_id
 
 
+def limpar_sessao():
+    st.session_state.conversas = []
+    st.session_state.atual = None
+    st.session_state.proximo_id = 1
+
+
 def enviar_sugestao(pergunta: str):
     st.session_state.pendente = pergunta
 
@@ -71,7 +77,7 @@ pergunta = st.chat_input("Pergunte sobre regras, times ou jogadores") or st.sess
 if pergunta:
     conversa = conversa_atual()
     if conversa is None:
-        conversa = {"id": st.session_state.proximo_id, "titulo": pergunta[:38], "msgs": []}
+        conversa = {"id": st.session_state.proximo_id, "titulo": pergunta[:30] + ("…" if len(pergunta) > 30 else ""), "msgs": []}
         st.session_state.proximo_id += 1
         st.session_state.conversas.append(conversa)
         st.session_state.atual = conversa["id"]
@@ -95,6 +101,11 @@ with st.sidebar:
             st.button(c["titulo"], icon=":material/chat_bubble:", key=f"hist_{c['id']}", on_click=abrir,
                       args=(c["id"],), type="secondary" if c["id"] == st.session_state.atual else "tertiary",
                       use_container_width=True)
+    if st.session_state.conversas:
+        with st.popover("Limpar conversas", icon=":material/delete_sweep:", use_container_width=True):
+            st.markdown("Apagar **todas** as conversas desta sessão?")
+            st.button("Sim, limpar tudo", key="confirmar_limpar", on_click=limpar_sessao, type="primary",
+                      icon=":material/delete:", use_container_width=True)
     st.markdown('<div class="rotulo">Sobre</div>', unsafe_allow_html=True)
     with st.popover("Limites dos dados", icon=":material/info:", use_container_width=True):
         st.markdown(
