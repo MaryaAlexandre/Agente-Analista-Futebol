@@ -4,3 +4,10 @@ chroma_regras/
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
+
+# Credenciais do Kaggle
+kaggle.json
+.kaggle/
+
+# Dataset de jogadores: fora do git até confirmar tamanho e licença (ver README)
+data/jogadores.csv
