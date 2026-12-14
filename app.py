@@ -35,7 +35,7 @@ if pergunta:
         with st.spinner("Analisando..."):
             entrada = [(m["role"], m["content"]) for m in st.session_state.msgs]
             r = agente.invoke({"messages": entrada})
-            resposta = r["messages"][-1].content
+            resposta = r["messages"][-1].text
         st.markdown(resposta)
 
     st.session_state.msgs.append({"role": "assistant", "content": resposta})

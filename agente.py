@@ -1,4 +1,6 @@
 import os
+import shutil
+import time
 import unicodedata
 from functools import lru_cache
 
@@ -8,13 +10,17 @@ from langchain_core.tools import tool
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_openai import OpenAIEmbeddings, ChatOpenAI
+from langchain_google_genai import GoogleGenerativeAIEmbeddings, ChatGoogleGenerativeAI
 from langchain_chroma import Chroma
 from langgraph.prebuilt import create_react_agent
 
 # chave
 load_dotenv()
 
-PASTA_VETOR = "chroma_regras"
+PASTA_VETOR = "chroma_regras"  # um subdiretório por provedor (os embeddings não são compatíveis)
+MODELO_GEMINI = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+MODELO_EMBEDDING_GEMINI = "gemini-embedding-001"
+TAMANHO_LOTE_INDEXACAO = 50
 PDF_REGRAS = "data/Regras_do_Jogo_2023_24.pdf"
 CSV_JOGADORES = "data/jogadores.csv"
 
@@ -362,25 +368,73 @@ def ranking_times(metrica: str, n: int = 5, liga: str = "") -> str:
     return f"Top {len(topo)} times por {chave}{filtro}\n{topo.to_string(index=False)}"
 
 
-def criar_retriever():
-    emb = OpenAIEmbeddings(model="text-embedding-3-small")
+def escolher_provedor() -> str:
+    """LLM_PROVIDER (gemini ou openai) manda. Sem ele, usa o Gemini se houver GOOGLE_API_KEY."""
+    escolhido = os.getenv("LLM_PROVIDER", "").strip().lower()
+    if escolhido in ("gemini", "openai"):
+        return escolhido
+    if escolhido:
+        raise ValueError(f"LLM_PROVIDER inválido: '{escolhido}'. Use 'gemini' ou 'openai'.")
+    return "gemini" if os.getenv("GOOGLE_API_KEY") else "openai"
+
+
+def criar_embeddings(provedor: str):
+    if provedor == "gemini":
+        return GoogleGenerativeAIEmbeddings(model=MODELO_EMBEDDING_GEMINI)
+    return OpenAIEmbeddings(model="text-embedding-3-small")
+
+
+def criar_llm(provedor: str):
+    if provedor == "gemini":
+        return ChatGoogleGenerativeAI(model=MODELO_GEMINI)
+    return ChatOpenAI(model="gpt-4o-mini")
+
+
+def _com_tentativas(acao, tentativas: int = 6, espera: int = 30):
+    """Repete só quando o limite de requisições do plano é atingido (429)."""
+    for i in range(tentativas):
+        try:
+            return acao()
+        except Exception as e:
+            limite = "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e)
+            if not limite or i == tentativas - 1:
+                raise
+            print(f"Limite de requisições atingido; tentando de novo em {espera}s...")
+            time.sleep(espera)
+
+
+def _indexar_regras(emb, pasta: str):
+    # pdf
+    docs = PyPDFLoader(PDF_REGRAS).load()
+    # chunks
+    chunks = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=100).split_documents(docs)
+    # vetor, em lotes; se falhar, não deixa um índice pela metade
+    vs = Chroma(persist_directory=pasta, embedding_function=emb)
+    try:
+        for i in range(0, len(chunks), TAMANHO_LOTE_INDEXACAO):
+            lote = chunks[i:i + TAMANHO_LOTE_INDEXACAO]
+            _com_tentativas(lambda: vs.add_documents(lote))
+            print(f"Indexando regras: {min(i + len(lote), len(chunks))}/{len(chunks)}")
+    except Exception:
+        shutil.rmtree(pasta, ignore_errors=True)
+        raise
+    return vs
+
+
+def criar_retriever(provedor: str):
+    emb = criar_embeddings(provedor)
+    pasta = os.path.join(PASTA_VETOR, provedor)
     # reaproveita
-    if os.path.exists(PASTA_VETOR):
-        vs = Chroma(persist_directory=PASTA_VETOR, embedding_function=emb)
+    if os.path.exists(pasta):
+        vs = Chroma(persist_directory=pasta, embedding_function=emb)
     else:
-        # pdf
-        docs = PyPDFLoader(PDF_REGRAS).load()
-        # chunks
-        chunks = RecursiveCharacterTextSplitter(
-            chunk_size=500, chunk_overlap=100
-        ).split_documents(docs)
-        # vetor
-        vs = Chroma.from_documents(chunks, emb, persist_directory=PASTA_VETOR)
+        vs = _indexar_regras(emb, pasta)
     return vs.as_retriever(search_kwargs={"k": 3})
 
 
 def criar_agente():
-    retriever = criar_retriever()
+    provedor = escolher_provedor()
+    retriever = criar_retriever(provedor)
 
     @tool
     def consultar_regras(pergunta: str) -> str:
@@ -394,7 +448,7 @@ def criar_agente():
     if os.path.exists(CSV_JOGADORES):
         ferramentas += [top_jogadores, perfil_jogador, comparar_jogadores, resumo_time, ranking_times]
 
-    llm = ChatOpenAI(model="gpt-4o-mini")
+    llm = criar_llm(provedor)
     return create_react_agent(
         llm,
         tools=ferramentas,

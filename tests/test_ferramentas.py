@@ -220,8 +220,8 @@ def test_ranking_de_times_rejeita_metrica_por_90():
 
 def _capturar_agente(monkeypatch):
     capturado = {}
-    monkeypatch.setattr(agente, "criar_retriever", lambda: type("R", (), {"invoke": lambda s, p: []})())
-    monkeypatch.setattr(agente, "ChatOpenAI", lambda **k: object())
+    monkeypatch.setattr(agente, "criar_retriever", lambda provedor: type("R", (), {"invoke": lambda s, p: []})())
+    monkeypatch.setattr(agente, "criar_llm", lambda provedor: object())
     monkeypatch.setattr(agente, "create_react_agent", lambda llm, tools, prompt: capturado.update(tools=tools, prompt=prompt))
     agente.criar_agente()
     return capturado
@@ -248,3 +248,40 @@ def test_prompt_orienta_opcoes_e_goleiro():
 @precisa_csv
 def test_agente_usa_o_prompt(monkeypatch):
     assert _capturar_agente(monkeypatch)["prompt"] == agente.PROMPT_AGENTE
+
+
+# ---------- escolha do provedor ----------
+
+def test_provedor_padrao_segue_a_chave_disponivel(monkeypatch):
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    assert agente.escolher_provedor() == "openai"
+    monkeypatch.setenv("GOOGLE_API_KEY", "x")
+    assert agente.escolher_provedor() == "gemini"
+
+
+def test_llm_provider_tem_prioridade(monkeypatch):
+    monkeypatch.setenv("GOOGLE_API_KEY", "x")
+    monkeypatch.setenv("LLM_PROVIDER", "OpenAI")
+    assert agente.escolher_provedor() == "openai"
+
+
+def test_provedor_invalido(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "outro")
+    with pytest.raises(ValueError, match="LLM_PROVIDER inválido"):
+        agente.escolher_provedor()
+
+
+def test_indexacao_repete_so_no_limite_de_requisicoes(monkeypatch):
+    monkeypatch.setattr(agente.time, "sleep", lambda s: None)
+    respostas = iter([Exception("429 RESOURCE_EXHAUSTED"), "ok"])
+
+    def acao():
+        r = next(respostas)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    assert agente._com_tentativas(acao) == "ok"
+    with pytest.raises(Exception, match="chave inválida"):  # outros erros não são repetidos
+        agente._com_tentativas(lambda: (_ for _ in ()).throw(Exception("chave inválida")))
