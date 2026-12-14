@@ -46,7 +46,7 @@ Painel no estilo de assistentes de chat modernos, feito em Streamlit com tema e 
 ![Conversa com comparação de jogadores](docs/interface-conversa.png)
 
 - **Tela inicial** com quatro cartões de sugestão (regras, rankings, jogadores e times). Um clique envia a pergunta de exemplo.
-- **Barra lateral** com o modelo em uso, o botão **Início** (nova conversa) e as **conversas da sessão**, que podem ser reabertas. O histórico vale só enquanto a página estiver aberta.
+- **Barra lateral** com o modelo em uso, o botão **Início** (nova conversa) e as **conversas da sessão**, que podem ser reabertas. O histórico vale só enquanto a página estiver aberta. O botão **Limpar conversas** apaga tudo, com confirmação, e a barra pode ser fechada e reaberta.
 - **Painéis "Limites dos dados" e "Projeto e dados"** na barra lateral.
 - **Erros amigáveis:** se o modelo estiver sobrecarregado ou o limite do plano for atingido, o app mostra uma mensagem clara e guarda o detalhe técnico em um expansor, sem exibir o traceback.
 
@@ -231,7 +231,7 @@ O mapeamento entre os nomes internos (`jogador`, `time`, `gols`...) e as colunas
 pytest
 ```
 
-São **40 testes**, e **nenhum chama uma API de IA**: as ferramentas rodam sobre o CSV real, o agente é montado com o modelo e o índice substituídos, e a interface roda com um agente falso. Os que dependem do CSV são pulados se `data/jogadores.csv` não existir.
+São **41 testes**, e **nenhum chama uma API de IA**: as ferramentas rodam sobre o CSV real, o agente é montado com o modelo e o índice substituídos, e a interface roda com um agente falso. Os que dependem do CSV são pulados se `data/jogadores.csv` não existir.
 
 | Área | Testes | O que verificam |
 |---|---|---|
@@ -242,7 +242,7 @@ São **40 testes**, e **nenhum chama uma API de IA**: as ferramentas rodam sobre
 | `resumo_time` | 2 | Soma dos jogadores conferida contra o pandas e time ambíguo |
 | `ranking_times` | 2 | Ranking conferido contra o pandas e recusa de métrica por 90 min |
 | Agente e prompt | 4 | Ferramentas registradas com e sem CSV; o prompt traz as regras de ambiguidade, goleiro e números |
-| Interface | 5 | Tela inicial e cartões, clique que envia a pergunta, conversa com contexto, histórico e botão Início, e mensagem amigável quando o modelo falha |
+| Interface | 6 | Tela inicial e cartões, clique que envia a pergunta, conversa com contexto, histórico, botão Início, limpar conversas e mensagem amigável quando o modelo falha |
 | Provedor e indexação | 4 | Escolha do provedor, prioridade do `LLM_PROVIDER`, valor inválido e nova tentativa só no limite de requisições |
 
 **O que os testes não cobrem:** as respostas do modelo em si. Isso foi verificado manualmente com perguntas reais no Gemini. Uma avaliação automática com perguntas e respostas esperadas fica como próximo passo.
