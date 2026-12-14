@@ -116,6 +116,118 @@ def carregar_jogadores(caminho: str = CSV_JOGADORES) -> pd.DataFrame:
     return df
 
 
+AVISO_GOLEIRO = (
+    "Obs.: o dataset não tem defesas nem gols sofridos; para goleiros (GK) "
+    "só há minutos, gols, assistências, cartões e métricas de progressão."
+)
+LIMITE_RANKING = 25
+MAX_OPCOES = 15
+
+
+def metricas_disponiveis(df: pd.DataFrame) -> list[str]:
+    return [c for c in MAPA_COLUNAS if c in df.columns and c not in COLUNAS_TEXTO]
+
+
+def _listar_opcoes(linhas: pd.DataFrame, colunas: list[str]) -> str:
+    """Opções numeradas para o usuário escolher (jogador, time, liga)."""
+    linhas = linhas.sort_values(colunas).head(MAX_OPCOES)
+    return "\n".join("- " + " | ".join(str(v) for v in r) for r in linhas[colunas].itertuples(index=False))
+
+
+def _resolver_time(df: pd.DataFrame, texto: str):
+    """Devolve (nome do time, None) ou (None, mensagem). Nome exato vence; ambíguo lista as opções."""
+    alvo = normalizar(texto)
+    exato = df.loc[df["time_busca"] == alvo, "time"].unique()
+    if len(exato) == 1:
+        return exato[0], None
+    achados = df[df["time_busca"].str.contains(alvo, regex=False)]
+    times = achados["time"].unique()
+    if len(times) == 0:
+        return None, f"Time '{texto}' não encontrado."
+    if len(times) > 1:
+        opcoes = _listar_opcoes(achados.drop_duplicates("time"), ["time", "liga"])
+        return None, f"Mais de um time corresponde a '{texto}'. Informe um destes:\n{opcoes}"
+    return times[0], None
+
+
+@tool
+def top_jogadores(
+    metrica: str,
+    n: int = 5,
+    time: str = "",
+    liga: str = "",
+    minimo_90s: float = MINIMO_90S_PADRAO,
+) -> str:
+    """Ranking de jogadores por uma métrica (ex: gols, assist, xg, minutos, amarelos,
+    ou por 90 min: gols_90, assist_90, xg_90). Filtros opcionais por time e liga
+    (sem acento, maiúscula ou nome completo). Rankings por 90 min exigem um mínimo de
+    jogos de 90 minutos (minimo_90s, padrão 5). Métrica inválida devolve a lista aceita."""
+    df = carregar_jogadores()
+    aceitas = metricas_disponiveis(df)
+    chave = normalizar(metrica).replace(" ", "_")
+    if chave not in aceitas:
+        return f"Métrica inválida: '{metrica}'. Métricas aceitas: {', '.join(aceitas)}"
+
+    base, filtros = df, []
+    if time:
+        nome_time, erro = _resolver_time(df, time)
+        if erro:
+            return erro
+        base, filtros = base[base["time"] == nome_time], filtros + [nome_time]
+    if liga:
+        base = base[base["liga_busca"].str.contains(normalizar(liga), regex=False)]
+        if base.empty:
+            return f"Liga '{liga}' não encontrada. Ligas: {', '.join(sorted(df['liga'].unique()))}"
+        filtros.append(", ".join(sorted(base["liga"].unique())))
+
+    por_90 = chave.endswith("_90")
+    if por_90:
+        base = base[base["noventas"] >= minimo_90s]
+        filtros.append(f"mínimo de {minimo_90s:g} jogos de 90 min")
+    if base.empty:
+        return "Nenhum jogador atende aos filtros."
+
+    n = max(1, min(int(n), LIMITE_RANKING))
+    topo = base.sort_values([chave, "jogador"], ascending=[False, True]).head(n)
+    colunas = ["jogador", "time", "liga"] + (["noventas"] if por_90 else []) + [chave]
+    titulo = f"Top {len(topo)} por {chave}" + (f" ({'; '.join(filtros)})" if filtros else "")
+    saida = f"{titulo}\n{topo[colunas].to_string(index=False)}"
+    if (topo["posicao"] == "GK").any():
+        saida += f"\n{AVISO_GOLEIRO}"
+    return saida
+
+
+@tool
+def perfil_jogador(nome: str, time: str = "") -> str:
+    """Estatísticas de um jogador (jogos, minutos, gols, assistências, xG, xAG, cartões e
+    gols/assistências por 90 min). Busca sem acento ou maiúscula, aceita parte do nome.
+    Se houver mais de um jogador, devolve as opções; repita a chamada informando o time."""
+    df = carregar_jogadores()
+    achados = df[df["jogador_busca"].str.contains(normalizar(nome), regex=False)]
+    if time:
+        achados = achados[achados["time_busca"].str.contains(normalizar(time), regex=False)]
+    if achados.empty:
+        return "Jogador não encontrado."
+    if len(achados) > 1:
+        opcoes = _listar_opcoes(achados, ["jogador", "time", "liga"])
+        return (f"Mais de um jogador corresponde a '{nome}'. "
+                f"Informe o nome completo e o time:\n{opcoes}")
+
+    j = achados.iloc[0]
+    linhas = [
+        f"{j['jogador']} ({j['time']}, {j['liga']}), {j['posicao']}, {j['idade']} anos",
+        f"Jogos: {j['jogos']} ({j['titular']} como titular) | Minutos: {j['minutos']} ({j['noventas']} jogos de 90 min)",
+        f"Gols: {j['gols']} ({j['gols_90']}/90) | Assistências: {j['assist']} ({j['assist_90']}/90)",
+        f"xG: {j['xg']} | xAG: {j['xag']}",
+        f"Cartões amarelos: {j['amarelos']} | vermelhos: {j['vermelhos']}",
+    ]
+    if j["noventas"] < MINIMO_90S_PADRAO:
+        linhas.append(f"Atenção: menos de {MINIMO_90S_PADRAO:g} jogos de 90 min; médias por 90 podem enganar.")
+    if "GK" in j["posicao"].split(","):
+        linhas.append(AVISO_GOLEIRO)
+    return "\n".join(linhas)
+
+
 def criar_retriever():
     emb = OpenAIEmbeddings(model="text-embedding-3-small")
     # reaproveita
@@ -146,32 +258,6 @@ def criar_agente():
 
     # dados (só se o csv existir)
     if os.path.exists(CSV_JOGADORES):
-        df = pd.read_csv(CSV_JOGADORES)
-
-        # AJUSTAR: nomes das colunas abaixo conforme o csv do Kaggle
-        @tool
-        def top_jogadores(metrica: str, n: int = 5, time: str = "") -> str:
-            """Ranking de jogadores por uma métrica (ex: gols, assist). Filtro opcional por time."""
-            # filtro
-            base = df[df["time"] == time] if time else df
-            if metrica not in base.columns:
-                return f"Métrica inválida. Colunas: {list(base.columns)}"
-            # ranking
-            return base.nlargest(n, metrica)[["jogador", "time", metrica]].to_string(index=False)
-
-        @tool
-        def perfil_jogador(nome: str) -> str:
-            """Estatísticas de um jogador, com gols e assistências por 90 minutos."""
-            # busca
-            j = df[df["jogador"].str.contains(nome, case=False, na=False)]
-            if j.empty:
-                return "Jogador não encontrado."
-            j = j.iloc[0]
-            # por 90
-            p90 = lambda c: round(j[c] / j["minutos"] * 90, 2)
-            return (f"{j['jogador']} ({j['time']}): {j['gols']} gols, {j['assist']} assist, "
-                    f"{p90('gols')} gols/90, {p90('assist')} assist/90")
-
         ferramentas += [top_jogadores, perfil_jogador]
 
     llm = ChatOpenAI(model="gpt-4o-mini")
