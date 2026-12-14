@@ -243,6 +243,8 @@ def test_prompt_orienta_opcoes_e_goleiro():
     prompt = agente.PROMPT_AGENTE
     assert "NUNCA escolha sozinho" in prompt and "time ou a liga" in prompt
     assert "defesas" in prompt and "GK" in prompt
+    assert "NESTA resposta" in prompt  # números só vêm de ferramenta
+    assert "2023-24" in prompt and "banco de dados" in prompt  # a expressão aparece só como proibida
 
 
 @precisa_csv

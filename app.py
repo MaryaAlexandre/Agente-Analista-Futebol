@@ -3,7 +3,22 @@ from agente import criar_agente
 
 st.set_page_config(page_title="Analista de Futebol", page_icon="⚽")
 st.title("⚽ Analista de Futebol")
-st.caption("Regras do jogo, times e desempenho de jogadores")
+st.caption(
+    "Tire dúvidas sobre as regras do futebol e consulte estatísticas de times e jogadores "
+    "da temporada 2023-24 das cinco grandes ligas europeias."
+)
+with st.expander("O que eu sei responder"):
+    st.markdown(
+        """
+- **Regras do jogo:** "O que é impedimento?"
+- **Rankings:** "Quem foi o artilheiro da temporada?", "Top 5 em assistências por 90 minutos na La Liga"
+- **Jogadores:** "Me mostra o perfil do Haaland", "Compare Haaland e Mbappé"
+- **Times:** "Como foi o Barcelona na temporada?", "Qual time fez mais gols na Serie A?"
+
+**Limites:** só a temporada 2023-24. O dataset não tem defesas nem gols sofridos
+(goleiros só têm tempo de jogo e cartões) nem estatísticas defensivas, como desarmes.
+"""
+    )
 
 
 # carrega uma vez
